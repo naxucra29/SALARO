@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="ka">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#d42a1c">
+<title>კოტეჯის სალარო</title>
+<meta name="claude:search" content="A point-of-sale cash register app for a small burger and hot dog stand, in Georgian. Big square colored product buttons add items to the current order, a bottom bar shows quantities and the total in lari, and taken orders wait in a queue until handed out. Products and prices are added by the owner, with a daily revenue summary. Also known as a POS, till, kassa or order taker.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Georgian:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: loud, quick street-food counter; nothing to read, everything to tap.
+   IDEA: the stand's order rail and ticket pad — colored keys, tickets clipped in a row.
+   PICTURE: the grid of big square product keys is the page; the ticket bar below it.
+   COLOUR and TYPE: ketchup red band, mustard accent, white ground (charred brown at night); Noto Sans Georgian heavy.
+   LAYOUT: red header with tabs, keys grid, fixed ticket bar with total and one big take-order button. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#17120f);--ink:light-dark(#1c1410,#fbf3e6);--soft:light-dark(#f5f0e9,#241c17);--line:light-dark(#e6ddd1,#3a2e26);--mute:light-dark(#74665a,#b8a797);--red:#d42a1c;--mus:#ffc21a;--ok:#2f7d3a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Noto Sans Georgian",system-ui,-apple-system,sans-serif;overflow-x:clip;touch-action:manipulation}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:14px;min-height:44px;padding:0 16px;font-weight:600;background:var(--soft)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--mus);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+input{font-size:16px;min-height:48px;border:2px solid var(--line);border-radius:12px;padding:0 14px;background:var(--bg);width:100%}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--red);color:#fff;padding:calc(env(safe-area-inset-top) + 12px) max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left));position:sticky;top:0;z-index:5}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:1000px;margin:0 auto}
+h1{margin:0;font-size:26px;font-weight:800;line-height:1.1}
+.today{font-size:14px;opacity:.9;white-space:nowrap}
+nav{display:flex;gap:4px;max-width:1000px;margin:10px auto 0;overflow-x:auto;scrollbar-width:none}
+nav button{flex:1 0 auto;background:transparent;color:#fff;border-radius:12px 12px 0 0;font-size:15px;padding:0 12px;opacity:.85}
+nav button[aria-selected=true]{background:var(--bg);color:var(--ink);opacity:1}
+nav .cnt{display:inline-block;min-width:22px;padding:0 6px;margin-inline-start:6px;border-radius:11px;background:var(--mus);color:#1c1410;font-size:13px;line-height:22px}
+main{max-width:1000px;margin:0 auto;padding:16px max(14px,env(safe-area-inset-left)) 24px}
+</style>
+<header>
+  <div class="top"><h1>სალარო</h1><span class="today" id="today"></span></div>
+  <nav role="tablist">
+    <button role="tab" data-tab="sell">გაყიდვა</button>
+    <button role="tab" data-tab="queue">მომლოდინე<span class="cnt hide" id="qcnt"></span></button>
+    <button role="tab" data-tab="menu">მენიუ</button>
+    <button role="tab" data-tab="day">დღის ჯამი</button>
+  </nav>
+</header>
+
+<main>
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+@media(max-width:400px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
+.key{position:relative;aspect-ratio:1;border-radius:20px;padding:14px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;text-align:start;color:#fff;box-shadow:inset 0 -6px 0 rgba(0,0,0,.18),0 2px 6px rgba(0,0,0,.12);transition:transform .08s}
+.key:active{transform:scale(.95)}
+.key.dark{color:#1c1410}
+.key .nm{font-size:clamp(18px,5vw,24px);font-weight:800;line-height:1.1;overflow-wrap:anywhere}
+.key .pr{font-size:15px;font-weight:600;opacity:.9;white-space:nowrap}
+.key .badge{position:absolute;top:10px;right:10px;min-width:40px;height:40px;padding:0 8px;border-radius:20px;background:#fff;color:#1c1410;font-weight:800;font-size:20px;display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.empty{border:2px dashed var(--line);border-radius:20px;padding:28px 20px;text-align:center;color:var(--mute)}
+.empty b{display:block;color:var(--ink);font-size:20px;margin-bottom:6px}
+.empty button{margin-top:14px}
+.primary{background:var(--red);color:#fff}
+.mus{background:var(--mus);color:#1c1410}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+</style>
+<section id="v-sell">
+  <div class="grid" id="keys"></div>
+</section>
+
+<style>
+.pend{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.chip{background:var(--mus);color:#1c1410;border-radius:12px;padding:8px 14px;font-weight:800;font-size:18px;white-space:nowrap}
+.chip small{font-weight:600;font-size:14px}
+h2{font-size:20px;margin:0 0 12px;font-weight:800}
+.tickets{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.tk{background:var(--soft);border-radius:16px;padding:14px;border-top:6px solid var(--red)}
+.tk-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}
+.tk-h b{font-size:24px}
+.tk-h span{color:var(--mute);font-size:14px;white-space:nowrap}
+.ln{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-size:17px}
+.ln .q{font-weight:800}
+.ln .s{white-space:nowrap;font-variant-numeric:tabular-nums}
+.tk-f{display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:8px;flex-wrap:wrap}
+.tk-f .tot{font-weight:800;font-size:18px;white-space:nowrap}
+.tk-f .acts{display:flex;gap:8px}
+.done-btn{background:var(--ok);color:#fff}
+</style>
+<section id="v-queue" class="hide">
+  <h2>მოსამზადებელი სულ</h2>
+  <div class="pend" id="pend"></div>
+  <div class="tickets" id="tickets"></div>
+</section>
+
+<style>
+.card{background:var(--soft);border-radius:18px;padding:16px;margin-bottom:18px}
+.row2{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px}
+label.f{display:block;font-size:14px;font-weight:600;margin-bottom:6px;color:var(--mute)}
+.sw{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 14px}
+.sw button{width:44px;height:44px;padding:0;border-radius:50%;border:3px solid transparent}
+.sw button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 3px var(--bg)}
+.fbtn{display:flex;gap:10px}
+.fbtn .primary{flex:1}
+.plist{display:grid;gap:8px}
+.pi{display:flex;align-items:center;gap:12px;background:var(--soft);border-radius:14px;padding:8px 8px 8px 12px}
+.pi .dot{width:26px;height:26px;border-radius:8px;flex:none}
+.pi .nm{flex:1;font-weight:600;overflow-wrap:anywhere}
+.pi .pr{white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--mute)}
+.pi button{padding:0 12px;background:var(--bg)}
+</style>
+<section id="v-menu" class="hide">
+  <form class="card" id="pform" autocomplete="off">
+    <h2 id="ftitle">ახალი პროდუქტი</h2>
+    <div class="row2">
+      <div><label class="f" for="pname">სახელი</label><input id="pname" maxlength="30" placeholder="მაგ. ბურგერი" required></div>
+      <div><label class="f" for="pprice">ფასი, ₾</label><input id="pprice" inputmode="decimal" placeholder="0.00" required></div>
+    </div>
+    <div class="sw" id="sw" aria-label="ფერი"></div>
+    <div class="fbtn"><button type="submit" class="primary" id="psave">დამატება</button><button type="button" class="hide" id="pcancel">გაუქმება</button></div>
+  </form>
+  <div class="plist" id="plist"></div>
+</section>
+
+<style>
+.big{font-size:clamp(40px,11vw,60px);font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}
+.stats{display:flex;gap:24px;flex-wrap:wrap;margin:8px 0 20px;color:var(--mute)}
+.stats b{color:var(--ink);font-size:20px;display:block}
+table{width:100%;border-collapse:collapse;margin-bottom:20px}
+th,td{padding:10px 6px;border-bottom:1px solid var(--line);text-align:start}
+th{font-size:14px;color:var(--mute);font-weight:600}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+</style>
+<section id="v-day" class="hide">
+  <div class="card">
+    <div style="color:var(--mute);font-weight:600">დღევანდელი შემოსავალი</div>
+    <div class="big" id="rev">0 ₾</div>
+    <div class="stats"><div><b id="ocount">0</b>შეკვეთა</div><div><b id="avg">0 ₾</b>საშუალო შეკვეთა</div><div><b id="icount">0</b>ერთეული გაიყიდა</div></div>
+  </div>
+  <table><thead><tr><th>პროდუქტი</th><th class="n">რაოდ.</th><th class="n">თანხა</th></tr></thead><tbody id="dtab"></tbody></table>
+  <button id="closeDay">დღის დახურვა</button>
+  <p class="note">დღის დახურვა წაშლის გაცემულ შეკვეთებს და ჯამს განულებს. მომლოდინე შეკვეთები დარჩება.</p>
+</section>
+</main>
+
+<style>
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(0,0,0,.08);padding:10px max(14px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+.bar-in{max-width:1000px;margin:0 auto}
+.cart{max-height:28vh;overflow-y:auto;margin-bottom:8px}
+.cl{display:flex;align-items:center;gap:10px;padding:2px 0}
+.cl .q{font-weight:800;font-size:18px;min-width:34px}
+.cl .nm{flex:1;font-size:17px;overflow-wrap:anywhere}
+.cl .s{white-space:nowrap;font-variant-numeric:tabular-nums}
+.cl button{min-width:44px;padding:0;font-size:22px;line-height:1}
+.hint{color:var(--mute);font-size:15px;padding:4px 0 8px}
+.foot{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px}
+.foot .sum{font-size:clamp(26px,7vw,34px);font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis}
+.foot .take{background:var(--red);color:#fff;font-size:18px;min-height:56px;padding:0 22px}
+@media(max-width:600px){.foot{grid-template-columns:minmax(0,1fr) auto;row-gap:8px}.foot .take{grid-column:1/-1;width:100%}}
+</style>
+<div class="bar" id="bar">
+  <div class="bar-in">
+    <div class="cart" id="cart"></div>
+    <div class="foot"><div class="sum" id="sum">0 ₾</div><button id="clr" aria-label="გასუფთავება">გასუფთავება</button><button class="take" id="take">შეკვეთის მიღება</button></div>
+  </div>
+</div>
+
+<style>
+.ov{position:fixed;inset:0;z-index:20;background:rgba(20,12,8,.55);display:flex;align-items:flex-end;justify-content:center}
+.dlg{background:var(--bg);width:100%;max-width:520px;border-radius:22px 22px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom));max-height:92vh;overflow-y:auto}
+@media(min-width:600px){.ov{align-items:center}.dlg{border-radius:22px}}
+.dlg h3{margin:0 0 10px;font-size:22px}
+.dlg .tot{font-size:40px;font-weight:800;margin:8px 0 14px;font-variant-numeric:tabular-nums}
+.quick{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.quick button{flex:1 0 60px}
+.change{font-size:22px;font-weight:800;margin:6px 0 16px;min-height:32px}
+.change.bad{color:var(--red)}
+.dbtn{display:flex;gap:10px}.dbtn button{flex:1;min-height:52px}
+.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 16px);transform:translateX(-50%);z-index:30;background:#1c1410;color:#fff;padding:12px 18px;border-radius:14px;font-weight:600;max-width:90vw;text-align:center}
+</style>
+<div class="ov hide" id="ov"><div class="dlg" id="dlg" role="dialog" aria-modal="true"></div></div>
+<div class="toast hide" id="toast" role="status"></div>
+
+<script>
+{
+const COLORS=['#d42a1c','#ffc21a','#e8681c','#7a3e1d','#2f7d3a','#2f5d8a','#b0306a','#3b3330'];
+const DARKTXT=new Set([1]);
+const LS='kotej-pos-v1';
+const S={products:[],orders:[],cart:{},tab:'sell'};
+let db=null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const r2=x=>Math.round(x*100)/100;
+const fmt=x=>{const v=r2(Number(x)||0);return (Number.isInteger(v)?String(v):v.toFixed(2))+' ₾'};
+const dayKey=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+const hhmm=ms=>{const d=new Date(ms);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const col=i=>COLORS[(+i||0)%COLORS.length];
+const prodById=id=>S.products.find(p=>p.id===id);
+
+function loadLocal(){try{const s=JSON.parse(localStorage.getItem(LS)||'null');if(s){S.products=Array.isArray(s.products)?s.products:[];S.orders=Array.isArray(s.orders)?s.orders:[];S.cart=s.cart&&typeof s.cart==='object'?s.cart:{};if(s.tab)S.tab=s.tab}}catch(e){}}
+function saveLocal(){try{localStorage.setItem(LS,JSON.stringify({products:S.products,orders:S.orders,cart:S.cart,tab:S.tab}))}catch(e){}}
+
+function upsert(list,obj){const i=list.findIndex(x=>x.id===obj.id);if(i<0)list.push(obj);else list[i]=obj}
+async function put(kind,obj){upsert(S[kind],obj);saveLocal();render();if(db){try{await db.doc(kind+'/'+obj.id).set(obj)}catch(e){toast('ვერ შეინახა — შეამოწმე ინტერნეტი')}}}
+async function remove(kind,id){S[kind]=S[kind].filter(x=>x.id!==id);saveLocal();render();if(db){try{await db.doc(kind+'/'+id).delete()}catch(e){toast('ვერ წაიშალა — შეამოწმე ინტერნეტი')}}}
+
+let tt;
+function toast(t){const el=$('toast');el.textContent=t;el.classList.remove('hide');clearTimeout(tt);tt=setTimeout(()=>el.classList.add('hide'),2200)}
+
+function openDlg(html){$('dlg').innerHTML=html;$('ov').classList.remove('hide')}
+function closeDlg(){$('ov').classList.add('hide');$('dlg').innerHTML=''}
+$('ov').addEventListener('click',e=>{if(e.target.id==='ov')closeDlg()});
+function ask(title,text,okLabel,onOk){
+  openDlg(`<h3>${esc(title)}</h3><p>${esc(text)}</p><div class="dbtn"><button id="dno">გაუქმება</button><button class="primary" id="dok">${esc(okLabel)}</button></div>`);
+  $('dno').onclick=closeDlg;$('dok').onclick=()=>{closeDlg();onOk()};
+}
+
+/* ---------- tabs ---------- */
+function setTab(t){S.tab=t;saveLocal();render()}
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
+
+/* ---------- sell ---------- */
+const sortedProducts=()=>[...S.products].sort((a,b)=>(a.t||0)-(b.t||0));
+function renderKeys(){
+  const ps=sortedProducts();
+  if(!ps.length){$('keys').innerHTML=`<div class="empty" style="grid-column:1/-1"><b>მენიუ ცარიელია</b>დაამატე პროდუქტები და მათი ფასები.<br><button class="primary" id="goMenu">პროდუქტის დამატება</button><button id="seed" style="margin-inline-start:8px">ნიმუშის ჩასმა</button></div>`;
+    $('goMenu').onclick=()=>setTab('menu');
+    $('seed').onclick=()=>{const t=Date.now();[['ბურგერი',12,0],['ჰოთდოგი',8,2],['ფრი',6,1]].forEach(([name,price,c],i)=>put('products',{id:uid(),name,price,color:c,t:t+i}));toast('ნიმუშის ფასები შეცვალე „მენიუში“')};
+    return}
+  $('keys').innerHTML=ps.map(p=>{const q=S.cart[p.id]||0;return `<button class="key${DARKTXT.has(+p.color)?' dark':''}" data-id="${esc(p.id)}" style="background:${col(p.color)}">${q?`<span class="badge">${q}</span>`:''}<span class="nm">${esc(p.name)}</span><span class="pr">${fmt(p.price)}</span></button>`}).join('');
+}
+$('keys').addEventListener('click',e=>{const k=e.target.closest('.key');if(!k)return;const id=k.dataset.id;S.cart[id]=(S.cart[id]||0)+1;saveLocal();renderKeys();renderCart()});
+
+function cartLines(){return Object.entries(S.cart).map(([id,q])=>{const p=prodById(id);return p&&q>0?{id,name:p.name,price:+p.price||0,qty:q}:null}).filter(Boolean)}
+function cartTotal(){return r2(cartLines().reduce((s,l)=>s+l.price*l.qty,0))}
+function renderCart(){
+  const ls=cartLines();
+  $('cart').innerHTML=ls.length?ls.map(l=>`<div class="cl"><span class="q">${l.qty}×</span><span class="nm">${esc(l.name)}</span><span class="s">${fmt(l.price*l.qty)}</span><button data-minus="${esc(l.id)}" aria-label="ერთით ნაკლები">−</button></div>`).join(''):'<div class="hint">დააჭირე პროდუქტს, რომ დაემატოს შეკვეთაში</div>';
+  $('sum').textContent=fmt(cartTotal());
+  $('take').disabled=!ls.length;$('clr').disabled=!ls.length;
+  padBar();
+}
+$('cart').addEventListener('click',e=>{const b=e.target.closest('[data-minus]');if(!b)return;const id=b.dataset.minus;S.cart[id]=(S.cart[id]||0)-1;if(S.cart[id]<=0)delete S.cart[id];saveLocal();renderKeys();renderCart()});
+$('clr').onclick=()=>{S.cart={};saveLocal();renderKeys();renderCart()};
+
+/* numbering restarts at #1 whenever no orders are waiting */
+function nextNo(){return pending().reduce((m,o)=>Math.max(m,+o.n||0),0)+1}
+$('take').onclick=()=>{
+  const ls=cartLines();if(!ls.length)return;const tot=cartTotal();const n=nextNo();
+  openDlg(`<h3>შეკვეთა #${n}</h3>${ls.map(l=>`<div class="ln"><span><span class="q">${l.qty}×</span> ${esc(l.name)}</span><span class="s">${fmt(l.price*l.qty)}</span></div>`).join('')}
+  <div class="tot">${fmt(tot)}</div>
+  <label class="f" for="paid">მომხმარებელმა მოგცა (არასავალდებულო)</label>
+  <input id="paid" inputmode="decimal" placeholder="0.00">
+  <div class="quick">${[5,10,20,50,100].map(v=>`<button data-v="${v}">${v} ₾</button>`).join('')}</div>
+  <div class="change" id="chg"></div>
+  <div class="dbtn"><button id="dno">გაუქმება</button><button class="primary" id="dok">დადასტურება</button></div>`);
+  const upd=()=>{const raw=$('paid').value.replace(',','.').trim();const c=$('chg');if(!raw){c.textContent='';c.className='change';return}const v=parseFloat(raw);if(isNaN(v)){c.textContent='';return}const d=r2(v-tot);c.className='change'+(d<0?' bad':'');c.textContent=d<0?'აკლია: '+fmt(-d):'ხურდა: '+fmt(d)};
+  $('paid').addEventListener('input',upd);
+  $('dlg').querySelector('.quick').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b){$('paid').value=b.dataset.v;upd()}});
+  $('dno').onclick=closeDlg;
+  $('dok').onclick=()=>{const o={id:uid(),n,at:Date.now(),status:'pending',items:ls.map(l=>({pid:l.id,name:l.name,price:l.price,qty:l.qty})),total:tot};
+    S.cart={};closeDlg();put('orders',o);toast('შეკვეთა #'+n+' მიღებულია — '+fmt(tot))};
+};
+
+/* ---------- queue ---------- */
+const pending=()=>S.orders.filter(o=>o.status==='pending').sort((a,b)=>a.at-b.at);
+function renderQueue(){
+  const ps=pending();
+  const c=$('qcnt');c.textContent=ps.length;c.classList.toggle('hide',!ps.length);
+  if(S.tab!=='queue')return;
+  const agg={};ps.forEach(o=>o.items.forEach(i=>{agg[i.name]=(agg[i.name]||0)+i.qty}));
+  const a=Object.entries(agg);
+  $('pend').innerHTML=a.length?a.map(([n,q])=>`<span class="chip">${q} <small>${esc(n)}</small></span>`).join(''):'<span class="hint">მომლოდინე შეკვეთა არ არის</span>';
+  $('tickets').innerHTML=ps.map(o=>`<div class="tk"><div class="tk-h"><b>#${+o.n||0}</b><span>${hhmm(o.at)}</span></div>${o.items.map(i=>`<div class="ln"><span><span class="q">${+i.qty}×</span> ${esc(i.name)}</span></div>`).join('')}<div class="tk-f"><span class="tot">${fmt(o.total)}</span><span class="acts"><button data-del="${esc(o.id)}">წაშლა</button><button class="done-btn" data-done="${esc(o.id)}">გაცემულია</button></span></div></div>`).join('');
+}
+$('tickets').addEventListener('click',e=>{
+  const d=e.target.closest('[data-done]'),x=e.target.closest('[data-del]');
+  if(d){const o=S.orders.find(o=>o.id===d.dataset.done);if(o)put('orders',{...o,status:'done',doneAt:Date.now()})}
+  if(x){const o=S.orders.find(o=>o.id===x.dataset.del);if(o)ask('შეკვეთა #'+o.n+' წავშალო?','წაშლილი შეკვეთა დღის ჯამში აღარ ჩაითვლება.','წაშლა',()=>remove('orders',o.id))}
+});
+
+/* ---------- menu ---------- */
+let editId=null,pick=0;
+function renderSw(){$('sw').innerHTML=COLORS.map((c,i)=>`<button type="button" data-c="${i}" aria-pressed="${i===pick}" aria-label="ფერი ${i+1}" style="background:${c}"></button>`).join('')}
+$('sw').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b){pick=+b.dataset.c;renderSw()}});
+function resetForm(){editId=null;pick=0;$('pname').value='';$('pprice').value='';$('ftitle').textContent='ახალი პროდუქტი';$('psave').textContent='დამატება';$('pcancel').classList.add('hide');renderSw()}
+$('pcancel').onclick=resetForm;
+$('pform').addEventListener('submit',e=>{e.preventDefault();
+  const name=$('pname').value.trim();const price=parseFloat($('pprice').value.replace(',','.'));
+  if(!name){$('pname').focus();return}
+  if(isNaN(price)||price<0){toast('ჩაწერე სწორი ფასი');$('pprice').focus();return}
+  const old=editId&&prodById(editId);
+  put('products',{id:editId||uid(),name,price:r2(price),color:pick,t:old?old.t:Date.now()});
+  toast(old?'შენახულია':name+' დაემატა');resetForm();
+});
+function renderMenu(){
+  const ps=sortedProducts();
+  $('plist').innerHTML=ps.length?ps.map(p=>`<div class="pi"><span class="dot" style="background:${col(p.color)}"></span><span class="nm">${esc(p.name)}</span><span class="pr">${fmt(p.price)}</span><button data-edit="${esc(p.id)}">შეცვლა</button><button data-rm="${esc(p.id)}">წაშლა</button></div>`).join(''):'<div class="hint">ჯერ პროდუქტი არ გაქვს — დაამატე ზემოთ.</div>';
+}
+$('plist').addEventListener('click',e=>{
+  const ed=e.target.closest('[data-edit]'),rm=e.target.closest('[data-rm]');
+  if(ed){const p=prodById(ed.dataset.edit);if(!p)return;editId=p.id;pick=+p.color||0;$('pname').value=p.name;$('pprice').value=p.price;$('ftitle').textContent='რედაქტირება';$('psave').textContent='შენახვა';$('pcancel').classList.remove('hide');renderSw();window.scrollTo({top:0,behavior:'smooth'})}
+  if(rm){const p=prodById(rm.dataset.rm);if(p)ask(p.name+' წავშალო?','პროდუქტი მენიუდან გაქრება. უკვე მიღებული შეკვეთები არ შეიცვლება.','წაშლა',()=>{delete S.cart[p.id];remove('products',p.id)})}
+});
+
+/* ---------- day ---------- */
+function renderDay(){
+  if(S.tab!=='day')return;
+  const k=dayKey(Date.now());const os=S.orders.filter(o=>dayKey(o.at)===k);
+  const rev=r2(os.reduce((s,o)=>s+(+o.total||0),0));
+  const agg={};let items=0;os.forEach(o=>o.items.forEach(i=>{const a=agg[i.name]||(agg[i.name]={q:0,s:0});a.q+=+i.qty;a.s+=i.qty*i.price;items+=+i.qty}));
+  $('rev').textContent=fmt(rev);$('ocount').textContent=os.length;$('avg').textContent=fmt(os.length?rev/os.length:0);$('icount').textContent=items;
+  const rows=Object.entries(agg).sort((a,b)=>b[1].s-a[1].s);
+  $('dtab').innerHTML=rows.length?rows.map(([n,a])=>`<tr><td>${esc(n)}</td><td class="n">${a.q}</td><td class="n">${fmt(a.s)}</td></tr>`).join(''):'<tr><td colspan="3" style="color:var(--mute)">დღეს ჯერ არაფერი გაყიდულა</td></tr>';
+}
+$('closeDay').onclick=()=>ask('დღე დავხურო?','გაცემული შეკვეთები წაიშლება და დღის ჯამი განულდება.','დახურვა',()=>{S.orders.filter(o=>o.status!=='pending').forEach(o=>remove('orders',o.id));toast('დღე დახურულია')});
+
+/* ---------- render ---------- */
+function padBar(){document.querySelector('main').style.paddingBottom=(S.tab==='sell'?$('bar').offsetHeight+20:24)+'px'}
+function render(){
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===S.tab));
+  ['sell','queue','menu','day'].forEach(t=>$('v-'+t).classList.toggle('hide',t!==S.tab));
+  $('bar').classList.toggle('hide',S.tab!=='sell');
+  for(const id of Object.keys(S.cart))if(!prodById(id))delete S.cart[id];
+  renderKeys();renderCart();renderQueue();renderMenu();renderDay();padBar();
+}
+$('today').textContent=new Date().toLocaleDateString('ka-GE',{weekday:'long',day:'numeric',month:'long'});
+loadLocal();renderSw();render();
+const ro=new ResizeObserver(padBar);ro.observe($('bar'));
+
+/* ---------- sync with the artifact database when available ---------- */
+(async()=>{
+  try{
+    if(!window.claude||typeof claude.use!=='function')return;
+    const d=await claude.use('db');if(!d)return;db=d;
+    const listen=kind=>d.collection(kind).onSnapshot(s=>{
+      if(s.metadata&&s.metadata.fromCache&&!s.docs.length)return;
+      S[kind]=s.docs.map(x=>{const v=x.data();return {...v,id:v.id||x.id}});saveLocal();render();
+    },()=>{});
+    listen('products');listen('orders');
+  }catch(e){db=null}
+})();
+}
+</script>
+</body>
+</html>
